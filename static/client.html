@@ -1,0 +1,1347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>文件上传与处理系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',      // 蓝色主色调
+                        secondary: '#10B981',    // 绿色辅助色
+                        accent: '#F59E0B',       // 橙色强调色
+                        dark: '#1F2937',         // 深色背景
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .drop-area-active {
+                @apply border-primary bg-primary/10;
+            }
+            .upload-progress {
+                @apply h-2 bg-gray-200 rounded-full overflow-hidden;
+            }
+            .upload-progress-bar {
+                @apply h-full bg-primary transition-all duration-300;
+            }
+            .download-link {
+                @apply text-primary hover:text-primary/80 font-medium transition-colors;
+            }
+            .scroll-container {
+                @apply max-h-[400px] overflow-y-auto;
+            }
+            .result-hidden {
+                @apply max-h-0 opacity-0 transition-all duration-300;
+            }
+            .result-visible {
+                @apply max-h-[400px] opacity-100 transition-all duration-300;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans min-h-screen flex flex-col">
+    <header class="bg-white shadow-sm sticky top-0 z-10">
+        <div class="container mx-auto px-4 py-4 flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-dark flex items-center">
+                <i class="fa fa-cloud-upload mr-2 text-primary"></i>
+                文件上传与处理系统
+            </h1>
+            <div class="flex items-center space-x-4">
+                <span class="text-sm text-gray-500" id="connection-status">
+                    <i class="fa fa-circle text-red-500 mr-1"></i>未连接
+                </span>
+                <button id="test-connection" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 rounded-md text-sm transition-colors">
+                    <i class="fa fa-wifi mr-1"></i>测试连接
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-grow container mx-auto px-4 py-8">
+        <section class="max-w-3xl mx-auto mb-10">
+            <div id="drop-area" class="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center transition-all duration-300 hover:border-primary">
+                <div class="mb-4">
+                    <i class="fa fa-cloud-upload text-5xl text-gray-400 mb-3"></i>
+                    <h2 class="text-xl font-semibold text-gray-700 mb-2">拖放文件到此处上传</h2>
+                    <p class="text-gray-500 text-sm mb-4">仅支持单个PDF文件</p>
+
+                    <div class="flex flex-col sm:flex-row justify-center gap-3">
+                        <label for="file-upload" class="px-6 py-3 bg-primary hover:bg-primary/90 text-white rounded-md cursor-pointer transition-colors flex items-center justify-center">
+                            <i class="fa fa-file-o mr-2"></i>选择文件
+                            <input type="file" id="file-upload" class="hidden" accept="application/pdf">
+                        </label>
+                    </div>
+                </div>
+
+                <div class="text-xs text-gray-500 mt-4">
+                    <p>支持的文件类型: PDF</p>
+                    <p>单个文件大小限制: 100MB</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="max-w-3xl mx-auto">
+            <h2 class="text-lg font-semibold text-gray-700 mb-4 flex items-center">
+                <i class="fa fa-list-ul mr-2 text-primary"></i>上传队列
+                <span id="upload-count" class="ml-2 text-sm bg-gray-100 px-2 py-0.5 rounded-full text-gray-600">0个文件</span>
+            </h2>
+
+            <div id="upload-queue" class="space-y-4">
+                </div>
+        </section>
+
+        <section class="max-w-3xl mx-auto mt-10">
+            <div class="bg-white rounded-lg shadow-sm p-4">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-semibold text-gray-700 flex items-center">
+                        <i class="fa fa-check-circle mr-2 text-secondary"></i>处理结果
+                        <span id="result-count" class="ml-2 text-sm bg-gray-100 px-2 py-0.5 rounded-full text-gray-600">0个结果</span>
+                    </h2>
+
+                    <div class="flex items-center space-x-2">
+                        <button id="toggle-results" class="text-sm text-gray-500 hover:text-gray-700 transition-colors flex items-center">
+                            <i class="fa fa-chevron-down mr-1" id="results-icon"></i>
+                            <span id="results-toggle-text">显示所有结果</span>
+                        </button>
+
+                        <button id="clear-results" class="text-sm text-gray-500 hover:text-gray-700 transition-colors flex items-center">
+                            <i class="fa fa-trash-o mr-1"></i>清除
+                        </button>
+
+                        <div class="relative ml-2">
+                            <button id="auto-clear-toggle" class="text-sm text-gray-500 hover:text-gray-700 transition-colors flex items-center">
+                                <i class="fa fa-clock-o mr-1"></i>
+                                <span id="auto-clear-text">自动清除: 关</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="results-container" class="result-hidden overflow-hidden">
+                    <div class="text-center text-gray-500 py-8" id="empty-results">
+                        <i class="fa fa-inbox text-4xl mb-3 text-gray-300"></i>
+                        <p>暂无处理结果</p>
+                        <p class="text-xs mt-1">上传文件后将在此处显示处理结果</p>
+                    </div>
+
+                    <div id="results-list" class="space-y-4 scroll-container"></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="max-w-3xl mx-auto mt-10">
+            <div class="bg-white rounded-lg shadow-sm p-4">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-semibold text-gray-700 flex items-center">
+                        <i class="fa fa-download mr-2 text-accent"></i>可下载文件
+                        <span id="download-count" class="ml-2 text-sm bg-gray-100 px-2 py-0.5 rounded-full text-gray-600">0个文件</span>
+                    </h2>
+
+                    <div class="flex items-center space-x-2">
+                        <button id="toggle-downloads" class="text-sm text-gray-500 hover:text-gray-700 transition-colors flex items-center">
+                            <i class="fa fa-chevron-down mr-1" id="downloads-icon"></i>
+                            <span id="downloads-toggle-text">显示所有结果</span>
+                        </button>
+
+                        <button id="clear-downloads" class="text-sm text-gray-500 hover:text-gray-700 transition-colors flex items-center">
+                            <i class="fa fa-trash-o mr-1"></i>清除
+                        </button>
+
+                        <div class="relative ml-2">
+                            <button id="auto-clear-downloads-toggle" class="text-sm text-gray-500 hover:text-gray-700 transition-colors flex items-center">
+                                <i class="fa fa-clock-o mr-1"></i>
+                                <span id="auto-clear-downloads-text">自动清除: 关</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="downloads-container" class="result-hidden overflow-hidden">
+                    <div class="text-center text-gray-500 py-8" id="empty-downloads">
+                        <i class="fa fa-folder-open-o text-4xl mb-3 text-gray-300"></i>
+                        <p>暂无可下载文件</p>
+                        <p class="text-xs mt-1">处理完成的文件将在此处显示</p>
+                    </div>
+
+                    <div id="downloads-list" class="space-y-4 scroll-container"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-white border-t border-gray-200 py-4">
+        <div class="container mx-auto px-4 text-center text-sm text-gray-500">
+            <p>文件上传与处理系统 &copy; 2023</p>
+        </div>
+    </footer>
+
+    <script>
+        // Configuration information
+        const SERVER_URL = "http://127.0.0.1:8000";  // Server address
+        const UPLOAD_ENDPOINT = "/upload/";           // Upload API path
+        const STATUS_ENDPOINT = "/status/";           // New: Status query API path
+        const START_PROCESSING_ENDPOINT = "/start_processing/"; // New: Start processing API path
+        const DOWNLOAD_ENDPOINT = "/download/";       // Download API path
+        const CLEAR_PROCESSED_ENDPOINT = "/clear_processed_files/"; // Clear processed files API
+        const DELETE_UPLOADED_FILE_ENDPOINT = "/delete_uploaded_file/"; // New: Delete single uploaded file API
+
+        // DOM elements
+        const dropArea = document.getElementById('drop-area');
+        const fileInput = document.getElementById('file-upload');
+        const uploadQueue = document.getElementById('upload-queue');
+        const uploadCount = document.getElementById('upload-count');
+        const resultsList = document.getElementById('results-list');
+        const emptyResults = document.getElementById('empty-results');
+        const connectionStatus = document.getElementById('connection-status');
+        const testConnectionBtn = document.getElementById('test-connection');
+        const downloadsList = document.getElementById('downloads-list');
+        const emptyDownloads = document.getElementById('empty-downloads');
+        const toggleResultsBtn = document.getElementById('toggle-results');
+        const resultsIcon = document.getElementById('results-icon');
+        const resultsToggleText = document.getElementById('results-toggle-text');
+        const clearResultsBtn = document.getElementById('clear-results');
+        const autoClearToggle = document.getElementById('auto-clear-toggle');
+        const autoClearText = document.getElementById('auto-clear-text');
+        const resultsContainer = document.getElementById('results-container');
+        const resultCount = document.getElementById('result-count');
+
+        // New download area DOM elements
+        const downloadCount = document.getElementById('download-count');
+        const toggleDownloadsBtn = document.getElementById('toggle-downloads');
+        const downloadsIcon = document.getElementById('downloads-icon');
+        const downloadsToggleText = document.getElementById('downloads-toggle-text');
+        const clearDownloadsBtn = document.getElementById('clear-downloads');
+        const autoClearDownloadsToggle = document.getElementById('auto-clear-downloads-toggle');
+        const autoClearDownloadsText = document.getElementById('auto-clear-downloads-text');
+        const downloadsContainer = document.getElementById('downloads-container');
+
+        // Upload queue data
+        // Each item in 'uploads' will now also store a polling interval ID
+        let uploads = [];
+        // Download file list
+        let downloadFiles = [];
+        // Result list (For display purposes, filled when a task transitions to 'success')
+        let results = [];
+        // Auto-clear timer (processing results)
+        let autoClearTimer = null;
+        // Auto-clear status (processing results)
+        let isAutoClearEnabled = false;
+        // Result display status
+        let areResultsVisible = false;
+
+        // Auto-clear timer (download files)
+        let autoClearDownloadsTimer = null;
+        // Auto-clear status (download files)
+        let isAutoClearDownloadsEnabled = false;
+        // Download result display status
+        let areDownloadsVisible = false;
+
+        // Initialization
+        document.addEventListener('DOMContentLoaded', () => {
+            // Test server connection
+            testConnection();
+
+            // File selection event
+            fileInput.addEventListener('change', handleFileSelect);
+
+            // Drag and drop events
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropArea.addEventListener(eventName, preventDefaults, false);
+            });
+
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropArea.addEventListener(eventName, highlight, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropArea.addEventListener(eventName, unhighlight, false);
+            });
+
+            function highlight() {
+                dropArea.classList.add('drop-area-active');
+            }
+
+            function unhighlight() {
+                dropArea.classList.remove('drop-area-active');
+            }
+
+            dropArea.addEventListener('drop', handleDrop, false);
+
+            function handleDrop(e) {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+
+                if (files.length === 1 && files[0].type === "application/pdf") {
+                    uploadFiles([files[0]]);
+                } else {
+                    showNotification("仅支持单个PDF文件", "error");
+                }
+            }
+
+            // Test connection button
+            testConnectionBtn.addEventListener('click', testConnection);
+
+            // Check for downloadable files on initialization
+            fetchAvailableDownloads();
+
+            // Result area collapse/expand
+            toggleResultsBtn.addEventListener('click', toggleResultsVisibility);
+
+            // Clear results button
+            clearResultsBtn.addEventListener('click', clearAllResults);
+
+            // Auto-clear toggle
+            autoClearToggle.addEventListener('click', toggleAutoClear);
+
+            // Download area collapse/expand
+            toggleDownloadsBtn.addEventListener('click', toggleDownloadsVisibility);
+
+            // Clear downloads button
+            clearDownloadsBtn.addEventListener('click', clearAllDownloads);
+
+            // Auto-clear downloads toggle
+            autoClearDownloadsToggle.addEventListener('click', toggleAutoClearDownloads);
+
+            // Update counts
+            updateResultCount();
+            updateDownloadCount(); // Initialize download count
+        });
+
+        // Handle file selection
+        function handleFileSelect(e) {
+            const files = e.target.files;
+            if (files.length === 1 && files[0].type === "application/pdf") {
+                uploadFiles([files[0]]);
+            } else {
+                showNotification("请选择单个PDF文件", "error");
+                e.target.value = ''; // Clear file input, allow re-selection of the same file
+            }
+        }
+
+        // Upload files
+        function uploadFiles(files) {
+            if (!files.length) return;
+
+            // If a file is already in the queue and not yet processed (success/error), prevent new uploads
+            if (uploads.some(u => u.status === 'pending' || u.status === 'uploading' || u.status === 'received' || u.status === 'processing')) {
+                showNotification("一次只能处理一个文件，请等待当前文件处理完成或清除队列", "error");
+                return;
+            }
+
+            const file = files[0];
+            const fileExt = getFileExtension(file.name).toLowerCase();
+            if (fileExt !== 'pdf') {
+                showNotification("仅支持PDF文件", "error");
+                return;
+            }
+
+            const uploadId = file.name; // Use filename as task_id for polling
+            const uploadItem = createUploadItem(file, uploadId);
+
+            // Add to queue
+            const newUpload = {
+                id: uploadId,
+                file: file,
+                element: uploadItem,
+                status: 'pending', // Initial status
+                progress: 0,
+                pollingInterval: null, // To store the interval ID
+                xhr: null // To store the XMLHttpRequest object
+            };
+            uploads.push(newUpload);
+
+            // Update count
+            updateUploadCount();
+
+            // Start upload (no setTimeout needed here, direct upload)
+            uploadFile(newUpload);
+        }
+
+        // Create upload item DOM
+        function createUploadItem(file, uploadId) {
+            const fileSize = formatFileSize(file.size);
+            const fileExt = getFileExtension(file.name).toLowerCase();
+            const fileIcon = getFileIcon(fileExt);
+
+            const item = document.createElement('div');
+            item.className = 'upload-item bg-white p-4 rounded-lg shadow-sm';
+            item.id = `upload-${uploadId.replace(/[^a-zA-Z0-9-_.]/g, '')}`; // Sanitize ID for DOM, allow dots for extensions
+
+            item.innerHTML = `
+                <div class="flex justify-between items-start mb-2">
+                    <div class="flex items-center">
+                        <i class="fa ${fileIcon} text-primary mr-3 text-xl"></i>
+                        <div class="flex-1 min-w-0">
+                            <h3 class="font-medium text-gray-800 truncate">${file.name}</h3>
+                            <p class="text-xs text-gray-500">${fileSize}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <span class="upload-status text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                            等待上传
+                        </span>
+                        <button class="start-convert-btn text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 disabled:opacity-50" disabled>
+                            开始转换
+                        </button>
+                        <button class="cancel-upload-btn text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 hover:bg-red-200 transition-colors">
+                            <i class="fa fa-times-circle mr-1"></i>取消
+                        </button>
+                    </div>
+                </div>
+                <div class="upload-progress">
+                    <div class="upload-progress-bar" style="width: 0%"></div>
+                </div>
+                <div class="flex justify-between mt-2 text-xs text-gray-500">
+                    <span class="upload-progress-text">已上传: 0 KB / ${fileSize}</span>
+                    <span class="upload-speed">--</span>
+                </div>
+            `;
+
+            // Add to queue
+            uploadQueue.appendChild(item);
+
+            return item;
+        }
+
+        // Upload a single file
+        async function uploadFile(uploadItem) {
+            const file = uploadItem.file;
+            const uploadId = uploadItem.id; // Original filename as task_id
+            const formData = new FormData();
+            formData.append('file', file);
+
+            updateUploadStatus(uploadId, 'uploading'); // Initial status for client-side upload
+
+            try {
+                const xhr = new XMLHttpRequest();
+                uploadItem.xhr = xhr; // Store XHR object for cancellation
+
+                xhr.open('POST', `${SERVER_URL}${UPLOAD_ENDPOINT}`, true);
+
+                xhr.upload.addEventListener('progress', (e) => {
+                    if (e.lengthComputable) {
+                        const percentComplete = Math.round((e.loaded / e.total) * 100);
+                        updateUploadProgress(uploadId, percentComplete, e.loaded, e.total);
+                    }
+                });
+
+                xhr.onload = function() {
+                    if (xhr.status === 202) { // Backend now returns 202 Accepted
+                        try {
+                            const response = JSON.parse(xhr.responseText);
+                            // File uploaded successfully, update status to "received, waiting for conversion"
+                            updateUploadStatus(uploadId, 'received', '文件已上传成功，点击开始转换');
+
+                            // Enable the "Start Convert" button
+                            const uploadItemElement = document.getElementById(`upload-${uploadId.replace(/[^a-zA-Z0-9-_.]/g, '')}`);
+                            if (uploadItemElement) {
+                                const convertBtn = uploadItemElement.querySelector('.start-convert-btn');
+                                const cancelBtn = uploadItemElement.querySelector('.cancel-upload-btn'); // Get cancel button
+                                if (convertBtn) {
+                                    convertBtn.disabled = false;
+                                    convertBtn.textContent = '开始转换'; // Ensure button text is correct
+                                }
+                                if (cancelBtn) {
+                                    cancelBtn.disabled = false; // Ensure cancel button is enabled
+                                }
+
+                                // Add event listener for the convert button
+                                convertBtn.onclick = async () => {
+                                    convertBtn.disabled = true;
+                                    if (cancelBtn) cancelBtn.disabled = true; // Disable cancel button once conversion starts
+                                    convertBtn.textContent = '转换中...';
+                                    updateUploadStatus(uploadId, 'processing', '文件处理中...'); // Immediately update status to processing
+
+                                    try {
+                                        // Call backend to start processing
+                                        const startProcessingResponse = await fetch(`${SERVER_URL}${START_PROCESSING_ENDPOINT}${encodeURIComponent(uploadId)}`, {
+                                            method: 'POST'
+                                        });
+                                        if (startProcessingResponse.ok) {
+                                            // Start polling for status
+                                            startPollingStatus(uploadId);
+                                        } else {
+                                            const errorData = await startProcessingResponse.json();
+                                            updateUploadStatus(uploadId, 'error', `启动处理失败: ${errorData.detail || '未知错误'}`);
+                                            convertBtn.textContent = '重试';
+                                            convertBtn.disabled = false;
+                                            if (cancelBtn) cancelBtn.disabled = false; // Re-enable cancel if conversion failed to start
+                                        }
+                                    } catch (error) {
+                                        console.error('启动处理失败:', error);
+                                        updateUploadStatus(uploadId, 'error', '启动处理失败，请检查网络或服务器日志');
+                                        convertBtn.textContent = '重试';
+                                        convertBtn.disabled = false;
+                                        if (cancelBtn) cancelBtn.disabled = false; // Re-enable cancel if conversion failed to start
+                                    }
+                                };
+
+                                // Add event listener for the cancel button
+                                if (cancelBtn) {
+                                    cancelBtn.onclick = () => cancelUpload(uploadId);
+                                }
+                            }
+                            showNotification(response.message, "success");
+                        } catch (error) {
+                            updateUploadStatus(uploadId, 'error', '解析服务器响应失败');
+                            console.error('解析响应失败:', error);
+                        }
+                    } else {
+                        const errorResponse = JSON.parse(xhr.responseText || '{}');
+                        updateUploadStatus(uploadId, 'error', `服务器返回错误: ${xhr.status} - ${errorResponse.detail || errorResponse.message || '未知错误'}`);
+                        // If upload failed, enable cancel button if it exists
+                        const uploadItemElement = document.getElementById(`upload-${uploadId.replace(/[^a-zA-Z0-9-_.]/g, '')}`);
+                        if (uploadItemElement) {
+                            const cancelBtn = uploadItemElement.querySelector('.cancel-upload-btn');
+                            if (cancelBtn) cancelBtn.disabled = false;
+                        }
+                    }
+                };
+
+                xhr.onerror = function() {
+                    updateUploadStatus(uploadId, 'error', '网络连接错误');
+                    // If network error, enable cancel button if it exists
+                    const uploadItemElement = document.getElementById(`upload-${uploadId.replace(/[^a-zA-Z0-9-_.]/g, '')}`);
+                    if (uploadItemElement) {
+                        const cancelBtn = uploadItemElement.querySelector('.cancel-upload-btn');
+                        if (cancelBtn) cancelBtn.disabled = false;
+                    }
+                };
+
+                xhr.timeout = 300000; // 5 minutes
+                xhr.ontimeout = function() {
+                    updateUploadStatus(uploadId, 'error', '上传超时');
+                    // If timeout, enable cancel button if it exists
+                    const uploadItemElement = document.getElementById(`upload-${uploadId.replace(/[^a-zA-Z0-9-_.]/g, '')}`);
+                    if (uploadItemElement) {
+                        const cancelBtn = uploadItemElement.querySelector('.cancel-upload-btn');
+                        if (cancelBtn) cancelBtn.disabled = false;
+                    }
+                };
+
+                xhr.send(formData);
+
+            } catch (error) {
+                updateUploadStatus(uploadId, 'error', `文件上传失败: ${error.message}`);
+                console.error("文件上传失败:", error);
+            }
+        }
+
+
+        // Update upload status
+        function updateUploadStatus(uploadId, status, message = '') {
+            const upload = uploads.find(u => u.id === uploadId);
+            if (!upload) return;
+
+            upload.status = status; // Update the internal status of the upload item
+            const statusElement = upload.element.querySelector('.upload-status');
+            const progressBar = upload.element.querySelector('.upload-progress-bar');
+            const speedText = upload.element.querySelector('.upload-speed'); // Get speed text element
+            const convertBtn = upload.element.querySelector('.start-convert-btn');
+            const cancelBtn = upload.element.querySelector('.cancel-upload-btn');
+
+            switch (status) {
+                case 'pending':
+                    statusElement.textContent = '等待上传';
+                    statusElement.className = 'upload-status text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-700';
+                    if (convertBtn) convertBtn.disabled = true;
+                    if (cancelBtn) cancelBtn.disabled = false; // Allow cancellation in pending state
+                    break;
+                case 'uploading':
+                    statusElement.textContent = '上传中...';
+                    statusElement.className = 'upload-status text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700';
+                    if (convertBtn) convertBtn.disabled = true;
+                    if (cancelBtn) cancelBtn.disabled = false; // Allow cancellation during upload
+                    break;
+                case 'received': // New status for file accepted by server, waiting for manual trigger
+                    statusElement.textContent = '已接收，等待转换';
+                    statusElement.className = 'upload-status text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700'; // New color for this state
+                    progressBar.style.width = '100%'; // Mark upload as complete
+                    progressBar.classList.add('bg-blue-500'); // Keep blue for upload completion
+                    speedText.textContent = ''; // Removed "等待用户操作"
+                    if (convertBtn) convertBtn.disabled = false; // Enable convert button
+                    if (cancelBtn) cancelBtn.disabled = false; // Allow cancellation in received state
+                    break;
+                case 'processing': // Status received from polling
+                    statusElement.textContent = '处理中...';
+                    statusElement.className = 'upload-status text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700';
+                    progressBar.style.width = '100%';
+                    progressBar.classList.add('bg-purple-500'); // Indicate processing
+                    speedText.textContent = '处理中...';
+                    if (convertBtn) convertBtn.disabled = true; // Disable convert button
+                    if (cancelBtn) cancelBtn.disabled = true; // Disable cancel during processing (backend logic is running)
+                    break;
+                case 'success':
+                    statusElement.textContent = '处理成功';
+                    statusElement.className = 'upload-status text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700';
+                    progressBar.style.width = '100%';
+                    progressBar.classList.add('bg-secondary'); // Green for success
+                    speedText.textContent = '完成';
+
+                    // 3 seconds later, hide the upload item (or move to a "completed uploads" section)
+                    setTimeout(() => {
+                        upload.element.classList.add('opacity-50');
+                        setTimeout(() => {
+                            upload.element.remove();
+                            uploads = uploads.filter(u => u.id !== uploadId);
+                            updateUploadCount();
+
+                            // Logic to display emptyResults only if *all* queues are empty
+                            if (uploads.length === 0 && results.length === 0 && downloadFiles.length === 0) {
+                                emptyResults.classList.remove('hidden');
+                                resultsList.classList.add('hidden');
+                            }
+                        }, 1000);
+                    }, 3000);
+                    break;
+                case 'failed': // Backend uses 'failed'
+                case 'error': // Frontend uses 'error' for network/parsing issues
+                    statusElement.textContent = '处理失败';
+                    statusElement.className = 'upload-status text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700';
+                    progressBar.classList.add('bg-red-500');
+                    speedText.textContent = '失败';
+                    if (convertBtn) convertBtn.disabled = true; // Convert button remains disabled
+                    if (cancelBtn) cancelBtn.disabled = false; // Allow cancellation after failure for cleanup
+
+                    // Add error message
+                    const errorMsg = document.createElement('p');
+                    errorMsg.className = 'text-xs text-red-500 mt-2';
+                    errorMsg.textContent = message;
+                    upload.element.appendChild(errorMsg);
+                    break;
+                case 'cancelled': // New status for cancelled uploads
+                    statusElement.textContent = '已取消';
+                    statusElement.className = 'upload-status text-xs px-2 py-0.5 rounded-full bg-gray-300 text-gray-800';
+                    progressBar.style.width = '0%'; // Reset progress bar
+                    progressBar.classList.remove('bg-primary', 'bg-blue-500', 'bg-purple-500', 'bg-secondary', 'bg-red-500');
+                    speedText.textContent = '已取消';
+                    if (convertBtn) convertBtn.disabled = true;
+                    if (cancelBtn) cancelBtn.disabled = true; // Disable cancel after cancellation
+
+                    // Remove the item from the UI after a short delay
+                    setTimeout(() => {
+                        upload.element.classList.add('opacity-50');
+                        setTimeout(() => {
+                            upload.element.remove();
+                            uploads = uploads.filter(u => u.id !== uploadId);
+                            updateUploadCount();
+                        }, 1000);
+                    }, 2000);
+                    break;
+            }
+        }
+
+        // Start polling for a specific task's status
+        function startPollingStatus(taskId) {
+            const upload = uploads.find(u => u.id === taskId);
+            if (!upload) return;
+
+            // Clear any existing interval for this task
+            stopPollingStatus(taskId);
+
+            upload.pollingInterval = setInterval(async () => {
+                try {
+                    const response = await fetch(`${SERVER_URL}${STATUS_ENDPOINT}${encodeURIComponent(taskId)}`);
+                    const data = await response.json();
+
+                    if (response.ok) {
+                        // Bug Fix: Only process 'success' or 'failed' status once per upload item
+                        if (data.status === 'success' && upload.status !== 'success') {
+                            // First time we receive 'success' for this task
+                            updateUploadStatus(taskId, data.status, data.message); // This will set upload.status to 'success'
+                            addResultItem(upload.file, data); // Add to results section
+                            fetchAvailableDownloads(); // Refresh downloadable files
+                            stopPollingStatus(taskId); // Stop polling immediately
+                        } else if (data.status === 'failed' && upload.status !== 'failed') {
+                            // First time we receive 'failed' for this task
+                            showNotification(`文件处理失败: ${data.message}`, "error");
+                            updateUploadStatus(taskId, data.status, data.message); // This will set upload.status to 'failed'
+                            stopPollingStatus(taskId); // Stop polling immediately
+                        } else if (upload.status !== data.status || (data.progress !== undefined && upload.progress !== data.progress)) {
+                            // Update status if it changed (for processing, received etc.)
+                            // Also update if progress changed for processing state.
+                            updateUploadStatus(taskId, data.status, data.message);
+                            if (data.progress !== undefined) {
+                                const progressBar = upload.element.querySelector('.upload-progress-bar');
+                                if (progressBar) {
+                                    progressBar.style.width = `${data.progress}%`;
+                                }
+                                const convertBtn = upload.element.querySelector('.start-convert-btn');
+                                if (convertBtn && data.status === 'processing') {
+                                    convertBtn.textContent = `转换中（${data.progress}%）`;
+                                }
+                            }
+                        }
+                        // If data.status is already 'success' or 'failed' and upload.status matches, do nothing more in this block.
+                        // This prevents re-adding results or re-showing notifications.
+
+                    } else {
+                        // Handle 404 or other errors from status endpoint
+                        if (upload.status !== 'error') { // Prevent redundant error notifications
+                            showNotification(`获取任务状态失败: ${data.detail || '未知错误'}`, "error");
+                            updateUploadStatus(taskId, 'error', `获取状态失败: ${data.detail || '未知错误'}`);
+                            stopPollingStatus(taskId); // Stop polling on error
+                        }
+                    }
+                } catch (error) {
+                    console.error(`Polling error for task ${taskId}:`, error);
+                    if (upload.status !== 'error') { // Prevent redundant network error notifications
+                        showNotification(`获取任务状态网络错误: ${error.message}`, "error");
+                        updateUploadStatus(taskId, 'error', `获取状态网络错误: ${error.message}`);
+                        stopPollingStatus(taskId); // Stop polling on network error
+                    }
+                }
+            }, 2000); // Poll every 2 seconds
+        }
+
+        // Stop polling for a specific task
+        function stopPollingStatus(taskId) {
+            const upload = uploads.find(u => u.id === taskId);
+            if (upload && upload.pollingInterval) {
+                clearInterval(upload.pollingInterval);
+                upload.pollingInterval = null;
+            }
+        }
+
+        // Update upload progress (still useful for the initial file upload part)
+        function updateUploadProgress(uploadId, percent, loaded, total) {
+            const upload = uploads.find(u => u.id === uploadId);
+            if (!upload) return;
+
+            const progressBar = upload.element.querySelector('.upload-progress-bar');
+            // Use the specific class for the progress text span
+            const progressText = upload.element.querySelector('.upload-progress-text');
+            const speedText = upload.element.querySelector('.upload-speed');
+
+            progressBar.style.width = `${percent}%`;
+            if (progressText) { // Add a check to ensure the element exists before updating
+                progressText.textContent = `已上传: ${formatFileSize(loaded)} / ${formatFileSize(total)}`;
+            }
+
+
+            // Calculate upload speed
+            if (!upload.startTime) {
+                upload.startTime = Date.now();
+                upload.startBytes = 0;
+            }
+
+            const now = Date.now();
+            const elapsed = (now - upload.startTime) / 1000; // Seconds
+            const bytesPerSecond = elapsed > 0 ? (loaded - upload.startBytes) / elapsed : 0;
+
+            upload.startTime = now;
+            upload.startBytes = loaded;
+
+            speedText.textContent = `速度: ${formatFileSize(bytesPerSecond)}/s`;
+        }
+
+        // Add processing result (now called when polling indicates 'success')
+        function addResultItem(file, backendResult) {
+            const fileExt = getFileExtension(file.name).toLowerCase();
+            const fileIcon = getFileIcon(fileExt);
+
+            // Use the result data directly from the backend status response
+            const resultData = {
+                id: backendResult.output_json_filename || Date.now(), // Use filename as ID if available
+                file: file, // Keep original file object for reference
+                result: {
+                    message: backendResult.message,
+                    output_json_filename: backendResult.output_json_filename,
+                    saved_path: backendResult.saved_path,
+                    start_time: backendResult.start_time,
+                    end_time: backendResult.end_time,
+                },
+                timestamp: new Date(backendResult.end_time || backendResult.upload_time).toLocaleString()
+            };
+
+            results.push(resultData);
+
+            // Update result count
+            updateResultCount();
+
+            // Ensure results area is visible
+            if (!areResultsVisible) {
+                toggleResultsVisibility();
+            }
+
+            const resultItem = document.createElement('div');
+            resultItem.className = 'result-item bg-white p-4 rounded-lg shadow-sm border-l-4 border-secondary';
+            resultItem.dataset.resultId = resultData.id;
+
+            let resultDetailsHtml = `<h4 class="text-sm font-medium text-gray-700 mb-1">处理结果</h4>
+                                    <div class="bg-gray-50 p-3 rounded text-sm text-gray-700 whitespace-pre-wrap break-words">`;
+
+            if (backendResult.output_json_filename) {
+                resultDetailsHtml += `<p><strong>输出JSON文件:</strong> ${backendResult.output_json_filename}</p>`;
+            }
+            if (backendResult.saved_path) {
+                resultDetailsHtml += `<p><strong>保存路径:</strong> ${backendResult.saved_path}</p>`;
+            }
+            if (backendResult.message) {
+                 resultDetailsHtml += `<p><strong>消息:</strong> ${backendResult.message}</p>`;
+            }
+            if (backendResult.start_time) {
+                resultDetailsHtml += `<p><strong>开始时间:</strong> ${new Date(backendResult.start_time).toLocaleString()}</p>`;
+            }
+            if (backendResult.end_time) {
+                resultDetailsHtml += `<p><strong>结束时间:</strong> ${new Date(backendResult.end_time).toLocaleString()}</p>`;
+            }
+
+            resultDetailsHtml += `</div>`;
+
+
+            resultItem.innerHTML = `
+                <div class="flex justify-between items-start mb-3">
+                    <div class="flex items-center">
+                        <i class="fa ${fileIcon} text-secondary mr-3 text-xl"></i>
+                        <div>
+                            <h3 class="font-medium text-gray-800 truncate">${file.name}</h3>
+                            <p class="text-xs text-gray-500">${formatFileSize(file.size)}</p>
+                        </div>
+                    </div>
+                    <span class="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700">
+                        处理完成
+                    </span>
+                </div>
+
+                <div class="mb-3">
+                    ${resultDetailsHtml}
+                </div>
+
+                <div class="flex justify-between items-center text-xs text-gray-500">
+                    <span>${resultData.timestamp}</span>
+                </div>
+            `;
+
+            // Add to results list
+            resultsList.prepend(resultItem); // Prepend to show newest results at top
+
+            // If auto-clear is enabled, reset timer
+            if (isAutoClearEnabled) {
+                resetAutoClearTimer();
+            }
+        }
+
+
+        // Update download list
+        function updateDownloadList() {
+            // Clear existing list
+            downloadsList.innerHTML = '';
+
+            if (downloadFiles.length === 0) {
+                emptyDownloads.classList.remove('hidden');
+                downloadsList.classList.add('hidden');
+            } else {
+                // Show download list
+                emptyDownloads.classList.add('hidden');
+                downloadsList.classList.remove('hidden');
+            }
+
+            // Update download count
+            updateDownloadCount();
+
+            // Add each download item
+            downloadFiles.forEach(file => {
+                const fileSize = formatFileSize(file.size);
+                const fileExt = getFileExtension(file.name).toLowerCase();
+                const fileIcon = getFileIcon(fileExt);
+
+                const downloadItem = document.createElement('div');
+                downloadItem.className = 'download-item bg-white p-4 rounded-lg shadow-sm border-l-4 border-accent';
+
+                downloadItem.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <div class="flex items-center">
+                            <i class="fa ${fileIcon} text-accent mr-3 text-xl"></i>
+                            <div>
+                                <h3 class="font-medium text-gray-800">${file.name}</h3>
+                                <p class="text-xs text-gray-500">${fileSize} · ${file.created_at}</p>
+                            </div>
+                        </div>
+                        <a href="${SERVER_URL}${DOWNLOAD_ENDPOINT}${file.url}" class="download-link flex items-center" download="${file.name}">
+                            <i class="fa fa-download mr-1"></i>
+                            <span>下载</span>
+                        </a>
+                    </div>
+                `;
+
+                downloadsList.appendChild(downloadItem);
+            });
+
+            // If auto-clear downloads is enabled, reset timer
+            if (isAutoClearDownloadsEnabled) {
+                resetAutoClearDownloadsTimer();
+            }
+
+            // Ensure download area is visible
+            if (!areDownloadsVisible && downloadFiles.length > 0) {
+                toggleDownloadsVisibility();
+            }
+        }
+
+        // Fetch available downloads
+        function fetchAvailableDownloads() {
+            fetch(`${SERVER_URL}${DOWNLOAD_ENDPOINT}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success' && data.files) {
+                        // Sort files by creation date (newest first)
+                        downloadFiles = data.files.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+                        updateDownloadList();
+                    }
+                })
+                .catch(error => {
+                    console.error("获取下载文件列表失败:", error);
+                    showNotification("获取下载文件列表失败", "error");
+                });
+        }
+
+        // Format result (no longer used for direct display, as addResultItem handles detailed display)
+        function formatResult(result) {
+            // This function is still present but its direct usage for result formatting is replaced
+            // by the more detailed `addResultItem` HTML construction.
+            // Keeping it here for potential future use or if a simple string representation is needed.
+            return JSON.stringify(result, null, 2);
+        }
+
+        // Update upload count
+        function updateUploadCount() {
+            uploadCount.textContent = `${uploads.length}个文件`;
+        }
+
+        // Update result count
+        function updateResultCount() {
+            resultCount.textContent = `${results.length}个结果`;
+
+            if (results.length > 0) {
+                emptyResults.classList.add('hidden');
+                resultsList.classList.remove('hidden');
+            } else {
+                emptyResults.classList.remove('hidden');
+                resultsList.classList.add('hidden');
+            }
+        }
+
+        // Update download count
+        function updateDownloadCount() {
+            downloadCount.textContent = `${downloadFiles.length}个文件`;
+        }
+
+
+        // Get file extension
+        function getFileExtension(filename) {
+            return filename.slice((filename.lastIndexOf(".") - 1 >>> 0) + 2);
+        }
+
+        // Get file icon
+        function getFileIcon(ext) {
+            const iconMap = {
+                pdf: 'fa-file-pdf-o',
+                doc: 'fa-file-word-o',
+                docx: 'fa-file-word-o',
+                xls: 'fa-file-excel-o',
+                xlsx: 'fa-file-excel-o',
+                ppt: 'fa-file-powerpoint-o',
+                pptx: 'fa-file-powerpoint-o',
+                jpg: 'fa-file-image-o',
+                jpeg: 'fa-file-image-o',
+                png: 'fa-file-image-o',
+                gif: 'fa-file-image-o',
+                txt: 'fa-file-text-o',
+                json: 'fa-file-code-o', // Added for JSON files
+                zip: 'fa-file-archive-o',
+                rar: 'fa-file-archive-o',
+                mp3: 'fa-file-audio-o',
+                mp4: 'fa-file-video-o',
+                default: 'fa-file-o'
+            };
+
+            return iconMap[ext] || iconMap['default'];
+        }
+
+        // Format file size
+        function formatFileSize(bytes, decimals = 2) {
+            if (bytes === 0) return '0 Bytes';
+
+            const k = 1024;
+            const dm = decimals < 0 ? 0 : decimals;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+        }
+
+        // Test server connection
+        function testConnection() {
+            connectionStatus.innerHTML = '<i class="fa fa-circle text-yellow-500 mr-1"></i>测试中...';
+
+            fetch(SERVER_URL)
+                .then(response => {
+                    if (response.ok) {
+                        connectionStatus.innerHTML = '<i class="fa fa-circle text-green-500 mr-1"></i>已连接';
+                        showNotification("服务器连接成功", "success");
+                    } else {
+                        connectionStatus.innerHTML = '<i class="fa fa-circle text-red-500 mr-1"></i>连接失败';
+                        showNotification(`服务器响应错误: ${response.status}`, "error");
+                    }
+                })
+                .catch(error => {
+                    connectionStatus.innerHTML = '<i class="fa fa-circle text-red-500 mr-1"></i>连接失败';
+                    showNotification(`无法连接到服务器: ${error.message}`, "error");
+                    console.error("连接错误:", error);
+                });
+        }
+
+        // Show notification
+        function showNotification(message, type = "info") {
+            const notification = document.createElement('div');
+            notification.className = `fixed bottom-4 right-4 px-4 py-3 rounded-lg shadow-lg transform transition-all duration-300 translate-y-10 opacity-0 z-50 ${
+                type === "success" ? "bg-green-500 text-white" :
+                type === "error" ? "bg-red-500 text-white" :
+                "bg-blue-500 text-white"
+            }`;
+
+            notification.innerHTML = `
+                <div class="flex items-center">
+                    <i class="fa ${
+                        type === "success" ? "fa-check-circle" :
+                        type === "error" ? "fa-exclamation-circle" :
+                        "fa-info-circle"
+                    } mr-2"></i>
+                    <span>${message}</span>
+                </div>
+            `;
+
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                notification.classList.remove('translate-y-10', 'opacity-0');
+            }, 10);
+
+            setTimeout(() => {
+                notification.classList.add('translate-y-10', 'opacity-0');
+                setTimeout(() => {
+                    document.body.removeChild(notification);
+                }, 300);
+            }, 3000);
+        }
+
+        // Toggle results area visibility
+        function toggleResultsVisibility() {
+            areResultsVisible = !areResultsVisible;
+
+            if (areResultsVisible) {
+                resultsContainer.classList.remove('result-hidden');
+                resultsContainer.classList.add('result-visible');
+                resultsIcon.classList.remove('fa-chevron-down');
+                resultsIcon.classList.add('fa-chevron-up');
+                resultsToggleText.textContent = '隐藏所有结果';
+            } else {
+                resultsContainer.classList.remove('result-visible');
+                resultsContainer.classList.add('result-hidden');
+                resultsIcon.classList.remove('fa-chevron-up');
+                resultsIcon.classList.add('fa-chevron-down');
+                resultsToggleText.textContent = '显示所有结果';
+            }
+        }
+
+        // Clear all processing results (frontend list)
+        function clearAllResults() {
+            // Modify here, add prompt when there are no results
+            if (results.length === 0) {
+                showNotification("没有处理结果可清除", "info");
+                return;
+            }
+
+            // Using custom modal for confirmation instead of confirm()
+            showConfirmationModal("确定要清除所有处理结果吗？这只影响前端显示。", () => {
+                resultsList.innerHTML = '';
+                results = [];
+                updateResultCount();
+
+                if (isAutoClearEnabled) {
+                    clearInterval(autoClearTimer);
+                    autoClearTimer = null;
+                }
+
+                showNotification("已清除所有处理结果", "success");
+            });
+        }
+
+        // Toggle auto-clear (processing results)
+        function toggleAutoClear() {
+            isAutoClearEnabled = !isAutoClearEnabled;
+
+            if (isAutoClearEnabled) {
+                autoClearText.textContent = '自动清除: 5分钟';
+                showNotification("已启用自动清除（处理结果），5分钟后将自动清除所有结果", "info");
+                resetAutoClearTimer();
+            } else {
+                autoClearText.textContent = '自动清除: 关';
+                showNotification("已禁用自动清除（处理结果）", "info");
+                if (autoClearTimer) {
+                    clearInterval(autoClearTimer);
+                    autoClearTimer = null;
+                }
+            }
+        }
+
+        // Reset auto-clear timer (processing results)
+        function resetAutoClearTimer() {
+            if (autoClearTimer) {
+                clearInterval(autoClearTimer);
+            }
+
+            autoClearTimer = setInterval(() => {
+                if (results.length > 0) {
+                    clearAllResults();
+                    // showNotification("已自动清除所有处理结果", "info"); // Notification handled by clearAllResults
+                }
+            }, 300000); // 5 minutes
+
+
+        }
+
+
+        // Toggle download area visibility
+        function toggleDownloadsVisibility() {
+            areDownloadsVisible = !areDownloadsVisible;
+
+            if (areDownloadsVisible) {
+                downloadsContainer.classList.remove('result-hidden');
+                downloadsContainer.classList.add('result-visible');
+                downloadsIcon.classList.remove('fa-chevron-down');
+                downloadsIcon.classList.add('fa-chevron-up');
+                downloadsToggleText.textContent = '隐藏所有结果';
+            } else {
+                downloadsContainer.classList.remove('result-visible');
+                downloadsContainer.classList.add('result-hidden');
+                downloadsIcon.classList.remove('fa-chevron-up');
+                downloadsIcon.classList.add('fa-chevron-down');
+                downloadsToggleText.textContent = '显示所有结果';
+            }
+        }
+
+        // Clear all downloadable files (frontend list and backend files)
+        async function clearAllDownloads() {
+            if (downloadFiles.length === 0 && uploads.length === 0 && results.length === 0) { // Check all relevant queues
+                showNotification("没有可清除的文件和结果。", "info");
+                return;
+            }
+
+            // Using custom modal for confirmation instead of confirm()
+            showConfirmationModal("确定要清除所有可下载文件、上传队列中的文件和处理结果吗？这将同时删除服务器上的文件！", async () => {
+                try {
+                    const response = await fetch(`${SERVER_URL}${CLEAR_PROCESSED_ENDPOINT}`, {
+                        method: 'DELETE'
+                    });
+
+                    if (response.ok) { // Check if the response was successful (status 200-299)
+                        const data = await response.json(); // Only parse JSON if response is OK
+                        if (data.status === 'success') {
+                            // Clear all client-side lists and states
+                            downloadsList.innerHTML = '';
+                            downloadFiles = [];
+                            updateDownloadList();
+
+                            resultsList.innerHTML = '';
+                            results = [];
+                            updateResultCount();
+
+                            uploadQueue.innerHTML = ''; // Clear upload queue UI
+                            uploads.forEach(upload => stopPollingStatus(upload.id)); // Stop all polling
+                            uploads = []; // Clear upload queue data
+                            updateUploadCount();
+
+                            if (isAutoClearDownloadsEnabled) {
+                                clearInterval(autoClearDownloadsTimer);
+                                autoClearDownloadsTimer = null;
+                            }
+                            if (isAutoClearEnabled) { // Also clear results auto-clear
+                                clearInterval(autoClearTimer);
+                                autoClearTimer = null;
+                            }
+
+                            showNotification("已清除所有可下载文件、上传队列和处理结果", "success");
+
+                            // Re-evaluate empty states for results and downloads
+                            if (results.length === 0) {
+                                emptyResults.classList.remove('hidden');
+                                resultsList.classList.add('hidden');
+                            }
+                            if (downloadFiles.length === 0) {
+                                emptyDownloads.classList.remove('hidden');
+                                downloadsList.classList.add('hidden');
+                            }
+
+                        } else {
+                            showNotification(`清除文件失败: ${data.message || '未知错误'}`, "error");
+                        }
+                    } else { // Handle non-OK responses
+                        const errorText = await response.text(); // Get raw response text
+                        showNotification(`清除文件失败: 服务器返回错误 ${response.status} - ${errorText || '无详情'}`, "error");
+                        console.error("清除下载文件失败 - 服务器响应:", response.status, errorText);
+                    }
+                } catch (error) {
+                    console.error("清除下载文件失败 - 网络或解析错误:", error);
+                    showNotification("清除下载文件失败，请检查网络连接或服务器日志", "error");
+                }
+            });
+        }
+
+        // Toggle auto-clear (download files)
+        function toggleAutoClearDownloads() {
+            isAutoClearDownloadsEnabled = !isAutoClearDownloadsEnabled;
+
+            if (isAutoClearDownloadsEnabled) {
+                autoClearDownloadsText.textContent = '自动清除: 5分钟';
+                showNotification("已启用自动清除（下载文件），5分钟后将自动清除所有文件", "info");
+                resetAutoClearDownloadsTimer();
+            } else {
+                autoClearDownloadsText.textContent = '自动清除: 关';
+                showNotification("已禁用自动清除（下载文件）", "info");
+                if (autoClearDownloadsTimer) {
+                    clearInterval(autoClearDownloadsTimer);
+                    autoClearDownloadsTimer = null;
+                }
+            }
+        }
+
+        // Reset auto-clear timer (download files)
+        function resetAutoClearDownloadsTimer() {
+            if (autoClearDownloadsTimer) {
+                clearInterval(autoClearDownloadsTimer);
+            }
+
+            autoClearDownloadsTimer = setInterval(() => {
+                if (downloadFiles.length > 0) {
+                    clearAllDownloads(); // This will also call the backend
+                    // showNotification("已自动清除所有可下载文件", "info"); // Notification is now handled by clearAllDownloads
+                }
+            }, 300000); // 5 minutes
+        }
+
+        // Custom Confirmation Modal (replaces native confirm())
+        function showConfirmationModal(message, onConfirm) {
+            const modalId = 'confirmation-modal';
+            let modal = document.getElementById(modalId);
+
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = modalId;
+                modal.className = 'fixed inset-0 bg-gray-600 bg-opacity-50 flex items-center justify-center z-50';
+                modal.innerHTML = `
+                    <div class="bg-white p-6 rounded-lg shadow-xl max-w-sm w-full">
+                        <p class="text-gray-800 text-lg mb-4">${message}</p>
+                        <div class="flex justify-end space-x-3">
+                            <button id="cancel-btn" class="px-4 py-2 bg-gray-200 text-gray-800 rounded-md hover:bg-gray-300 transition-colors">取消</button>
+                            <button id="confirm-btn" class="px-4 py-2 bg-red-500 text-white rounded-md hover:bg-red-600 transition-colors">确定</button>
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+            } else {
+                modal.querySelector('p').textContent = message;
+                modal.classList.remove('hidden');
+            }
+
+            const confirmBtn = modal.querySelector('#confirm-btn');
+            const cancelBtn = modal.querySelector('#cancel-btn');
+
+            // Remove existing listeners to prevent multiple bindings
+            const oldConfirmBtn = confirmBtn.cloneNode(true);
+            confirmBtn.parentNode.replaceChild(oldConfirmBtn, confirmBtn);
+            const newConfirmBtn = oldConfirmBtn;
+
+            const oldCancelBtn = cancelBtn.cloneNode(true);
+            cancelBtn.parentNode.replaceChild(oldCancelBtn, cancelBtn);
+            const newCancelBtn = oldCancelBtn;
+
+
+            const closeModal = () => {
+                modal.classList.add('hidden');
+            };
+
+            const handleConfirm = () => {
+                onConfirm();
+                closeModal();
+            };
+
+            const handleCancel = () => {
+                closeModal();
+            };
+
+            newConfirmBtn.addEventListener('click', handleConfirm);
+            newCancelBtn.addEventListener('click', handleCancel);
+        }
+
+        // New function to handle cancellation of an upload
+        async function cancelUpload(uploadId) {
+            const uploadIndex = uploads.findIndex(u => u.id === uploadId);
+            if (uploadIndex === -1) {
+                showNotification("找不到要取消的上传文件。", "error");
+                return;
+            }
+
+            const upload = uploads[uploadIndex];
+
+            // Confirm with the user
+            showConfirmationModal(`确定要取消文件 "${upload.file.name}" 的上传吗？这将删除服务器上的文件。`, async () => {
+                // Abort the XMLHttpRequest if it's active (for ongoing uploads)
+                if (upload.xhr && upload.xhr.readyState !== XMLHttpRequest.DONE) {
+                    upload.xhr.abort();
+                    console.log(`Upload for ${upload.file.name} aborted.`);
+                }
+
+                // Stop any ongoing polling for processing status
+                stopPollingStatus(uploadId);
+
+                // Call the backend to delete the file
+                try {
+                    const response = await fetch(`${SERVER_URL}${DELETE_UPLOADED_FILE_ENDPOINT}${encodeURIComponent(uploadId)}`, {
+                        method: 'DELETE'
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        showNotification(data.message, "success");
+                        // Update status to 'cancelled' and remove from UI
+                        updateUploadStatus(uploadId, 'cancelled', '上传已取消。');
+                    } else {
+                        const errorData = await response.json();
+                        showNotification(`取消失败: ${errorData.detail || '未知错误'}`, "error");
+                        // If backend deletion failed, keep the item in UI and allow re-attempt or manual clear
+                        updateUploadStatus(uploadId, 'error', `取消失败: ${errorData.detail || '未知错误'}`);
+                    }
+                } catch (error) {
+                    console.error("取消上传文件时发生网络错误:", error);
+                    showNotification(`取消失败: 网络错误或服务器无响应。`, "error");
+                    // If network error, keep the item in UI and allow re-attempt or manual clear
+                    updateUploadStatus(uploadId, 'error', `取消失败: 网络错误。`);
+                }
+            });
+        }
+    </script>
+</body>
+</html>

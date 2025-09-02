@@ -1,0 +1,6 @@
+{
+  "scpi_menu": {
+    "general_command": ["通用命令"],
+    "subsystem_command":["仪器子系统命令"]
+  }
+}

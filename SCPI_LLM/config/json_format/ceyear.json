@@ -1,0 +1,119 @@
+{
+    "data": [
+        {
+            "commond": "*CLS",
+            "is_quary": "False",
+            "description": "清除状态。设置状态字节（STB）、标准事件寄存器（ESR）和问题操作寄存的事件部分为零。该命令不改变屏蔽和转移寄存器的值，并清除输出缓冲区。",
+            "set_fomat": "*CLS",
+            "quary_fomat": "",
+            "return_value": "",
+            "parameter_description": "",
+            "example": "*CLS  清空仪器状态",
+            "explain": "",
+            "reset_state": "",
+            "key_path": "",
+            "chart_title": "",
+            "chart_markdown": "",
+            "chart_data": []
+        },
+        {
+            "commond": "*ESE <Value>",
+            "is_quary": "False",
+            "description": "设置或查询标准事件状态使能寄存器。0禁止。1使能。",
+            "set_fomat": "*ESE <value>",
+            "quary_fomat": "*ESE?",
+            "return_value": "",
+            "parameter_description": "<Value> 整型数值，各个位的二进制加权和，位映射将表3.1 范围 [ 0，255 ]。 ",
+            "example": "*ESE 60 使能第4+8+16+32 相应位即第2、3、4、5位。 ",
+            "explain": "",
+            "reset_state": "",
+            "key_path": "",
+            "chart_title": "",
+            "chart_markdown": "",
+            "chart_data": []
+        },
+        {
+            "commond": "*ESR?",
+            "is_quary": "True",
+            "description": "读取事件状态寄存器的值，并清0该寄存器。见表3.1 ",
+            "set_fomat": "",
+            "quary_fomat": "*ESR?",
+            "return_value": "整形数值，各个位的二进制加权和，位映射表见表3.1,范围 [ 0，255 ]。",
+            "parameter_description": "<Value> 整型数值，各个位的二进制加权和，位映射将表3.1 范围 [ 0，255 ]。 ",
+            "example": "*ESE 60 使能第4+8+16+32 相应位即第2、3、4、5位。 ",
+            "explain": "仅查询。",
+            "reset_state": "",
+            "key_path": "",
+            "chart_title": "表3.1 标准事件位映射",
+            "chart_markdown": "| 位 | 值 | 说明 |\n|----|----|------|\n| 0  | 1  | 操作完成 |\n| 1  | 2  | 未用 |\n",
+            "chart_data": [
+                {"位": "0", "值": "1", "说明": "操作完成"},
+                {"位": "1", "值": "2", "说明": "未用"}
+            ]
+        },
+        {
+            "commond": "",
+            "is_quary": "",
+            "description": "",
+            "set_fomat": "",
+            "quary_fomat": "",
+            "return_value": "",
+            "parameter_description": "",
+            "example": "",
+            "explain": "",
+            "reset_state": "",
+            "key_path": "",
+            "chart_title": "",
+            "chart_markdown": "| 2  | 4  | 查询错误 |\n| 3  | 8  | 设备相关错误 |\n| 4  | 16 | 执行错误 |\n| 5  | 32 | 命令错误 |\n| 6  | 64 | 本地键按下 |\n| 7  | 128| 开机 |",
+            "chart_data": [
+                {"位": "2", "值": "4", "说明": "查询错误"},
+                {"位": "3", "值": "8", "说明": "设备相关错误"},
+                {"位": "4", "值": "16", "说明": "执行错误"},
+                {"位": "5", "值": "32", "说明": "命令错误"},
+                {"位": "6", "值": "64", "说明": "本地键按下"},
+                {"位": "7", "值": "128", "说明": "开机"}
+            ]
+        },
+        {
+            "commond": "*STB?",
+            "is_quary": "True",
+            "description": "该命令查询状态报告系统中的状态字节寄存器。 位映射见表3.3",
+            "set_fomat": "",
+            "quary_fomat": "*STB?",
+            "return_value": "整形数值， 各个位的二进制加权和。位映射间表3.3\n范围 [ 0， 255 ]。",
+            "parameter_description": "",
+            "example": "*STB?",
+            "explain": "仅查询。",
+            "reset_state": "",
+            "key_path": "",
+            "chart_title": "",
+            "chart_markdown": "",
+            "chart_data": []
+        },
+        {
+            "commond": "",
+            "is_quary": "",
+            "description": "",
+            "set_fomat": "",
+            "quary_fomat": "",
+            "return_value": "",
+            "parameter_description": "",
+            "example": "",
+            "explain": "",
+            "reset_state": "",
+            "key_path": "",
+            "chart_title": "表3.3 状态字",
+            "chart_markdown": "| 位 | 值 | 说明 |\n|----|----|------|\n| 0  | 1  | 未用 |\n| 1  | 2  | 设备信息 |\n| 2  | 4  | 错误/事件队列 |\n| 3  | 8  | 疑问状态 |\n| 4  | 16  | 信息接收 |\n| 5  | 32  | 事件状态位 |\n| 6  | 64  | 服务请求 |\n| 7  | 128  | 操作状态 |",
+            "chart_data": [
+                {"位": "0", "值": "1", "说明": "未用"},
+                {"位": "1", "值": "2", "说明": "设备信息"},
+                {"位": "2", "值": "4", "说明": "错误/事件队列"},
+                {"位": "3", "值": "8", "说明": "疑问状态"},
+                {"位": "4", "值": "16", "说明": "信息接收"},
+                {"位": "5", "值": "32", "说明": "事件状态位"},
+                {"位": "6", "值": "64", "说明": "服务请求"},
+                {"位": "7", "值": "128", "说明": "操作状态"}
+            ]
+        }
+    ]
+}

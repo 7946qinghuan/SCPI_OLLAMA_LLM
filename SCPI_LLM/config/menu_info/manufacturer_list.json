@@ -1,0 +1,7 @@
+{
+  "manufacturer": {
+    "keysight": ["keysight", "Keysight"],
+    "ceyear": ["思仪", "ceyear", "Ceyear", "中电科思仪科技股份有限公司", "中电科思仪"],
+    "rohde_schwarz": ["Rohde & Schwarz", "R&S"]
+  }
+}

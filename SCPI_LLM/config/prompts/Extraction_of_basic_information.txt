@@ -1,0 +1,20 @@
+从上面提供的内容中提取厂商、仪器类型及型号信息，严格按 JSON 格式输出，不要添加注释。提取规则如下：
+- 厂商 (manufacturer):
+    - 识别品牌名称，如 Ceyear、Keysight、Rohde & Schwarz 等
+- 仪器 (instrument):
+    - 识别设备类型，如：号发生器、矢量网络分析仪、信号频谱分析仪、Oscilloscopes（示波器）、Basic AC Sources（交流电源）
+- 型号 (model):
+    - 包含数字、字母及 "系列"、"Series" 等标识，如："1466 系列"、"3674 系列"、"2000X-series"、"AC6800B Series"、"E8257D"
+    - 可能出现在 "系列"、"Series" 前后或单独数字字母组合
+- 输出格式:
+    {
+    "manufacturer": ["厂商"],
+    "instrument": ["仪器类型"],
+    "model": ["型号"]
+    }
+- 示例:
+    {
+    "manufacturer": ["Ceyear"],
+    "instrument": ["信号发生器"],
+    "model": ["1466 系列", ["1466C","1466D", "1466E", "1466E"]]
+    }
